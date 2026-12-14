@@ -83,7 +83,8 @@ namespace Protobot.Builds {
 
         public string GetFileName() => PathToFileName(buildPath);
         
-        public static string PathToFileName(string path) => (path.Length > 0) ? path.Split('\\')[^1] : "";
+        // Path.GetFileName handles both '\' and '/' separators; splitting on '\' only showed the whole path on macOS (#60)
+        public static string PathToFileName(string path) => string.IsNullOrEmpty(path) ? "" : Path.GetFileName(path.Replace('\\', '/'));
         
         public void Save() {
             if (buildPath == "") {
