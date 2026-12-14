@@ -65,17 +65,72 @@ namespace Protobot {
         //Returns true if a hole is intersecting any other hole current detected by holeDetector
         public bool IsHoleIntersecting(HoleCollider otherHole) {
             if (!holes.Contains(otherHole)) {
-                var otherHoleBounds = otherHole.GetComponent<MeshCollider>().bounds;
-                otherHoleBounds.Expand(-0.01f);
-
                 foreach (HoleCollider hole in holes) {
-                    var holeBounds = hole.GetComponent<MeshCollider>().bounds;
-                    if (holeBounds.Intersects(otherHoleBounds))
+                    if (HolesOverlap(hole, otherHole))
                         return true;
                 }
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Returns true if the volumes of two holes overlap (shrunk slightly so holes that only touch, like the holes of
+        /// two stacked parts, don't count).
+        /// Uses each hole's oriented box instead of world axis-aligned bounds: the AABB of a tilted hole is far bigger than
+        /// the hole, so on parts that weren't horizontal/vertical every stacked hole looked "intersecting", got rejected,
+        /// and screws/shafts never connected the parts (#79).
+        /// </summary>
+        public static bool HolesOverlap(HoleCollider a, HoleCollider b) {
+            const float shrink = 0.005f; // same 0.01 total shrink the old AABB check used
+
+            GetOrientedBox(a, shrink, out Vector3 aCenter, out Vector3[] aAxes, out Vector3 aExtents);
+            GetOrientedBox(b, shrink, out Vector3 bCenter, out Vector3[] bAxes, out Vector3 bExtents);
+
+            Vector3 offset = bCenter - aCenter;
+
+            // Separating axis test: the 3 face axes of each box plus the 9 edge cross products
+            for (int i = 0; i < 3; i++) {
+                if (IsSeparatingAxis(aAxes[i], offset, aAxes, aExtents, bAxes, bExtents)) return false;
+                if (IsSeparatingAxis(bAxes[i], offset, aAxes, aExtents, bAxes, bExtents)) return false;
+            }
+
+            for (int i = 0; i < 3; i++) {
+                for (int j = 0; j < 3; j++) {
+                    Vector3 axis = Vector3.Cross(aAxes[i], bAxes[j]);
+                    if (axis.sqrMagnitude < 1e-8f) continue; // parallel edges, already covered by the face axes
+                    if (IsSeparatingAxis(axis.normalized, offset, aAxes, aExtents, bAxes, bExtents)) return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static void GetOrientedBox(HoleCollider hole, float shrink, out Vector3 center, out Vector3[] axes, out Vector3 extents) {
+            Transform t = hole.transform;
+            Mesh mesh = hole.GetComponent<MeshCollider>().sharedMesh;
+            Bounds localBounds = mesh != null ? mesh.bounds : new Bounds(Vector3.zero, Vector3.one);
+
+            center = t.TransformPoint(localBounds.center);
+            axes = new[] { t.right, t.up, t.forward };
+
+            Vector3 scale = t.lossyScale;
+            extents = new Vector3(
+                Mathf.Max(0, Mathf.Abs(localBounds.extents.x * scale.x) - shrink),
+                Mathf.Max(0, Mathf.Abs(localBounds.extents.y * scale.y) - shrink),
+                Mathf.Max(0, Mathf.Abs(localBounds.extents.z * scale.z) - shrink));
+        }
+
+        private static bool IsSeparatingAxis(Vector3 axis, Vector3 offset, Vector3[] aAxes, Vector3 aExtents, Vector3[] bAxes, Vector3 bExtents) {
+            float aRadius = aExtents.x * Mathf.Abs(Vector3.Dot(aAxes[0], axis)) +
+                            aExtents.y * Mathf.Abs(Vector3.Dot(aAxes[1], axis)) +
+                            aExtents.z * Mathf.Abs(Vector3.Dot(aAxes[2], axis));
+
+            float bRadius = bExtents.x * Mathf.Abs(Vector3.Dot(bAxes[0], axis)) +
+                            bExtents.y * Mathf.Abs(Vector3.Dot(bAxes[1], axis)) +
+                            bExtents.z * Mathf.Abs(Vector3.Dot(bAxes[2], axis));
+
+            return Mathf.Abs(Vector3.Dot(offset, axis)) >= aRadius + bRadius;
         }
 
         private void OnTriggerStay(Collider other) {
