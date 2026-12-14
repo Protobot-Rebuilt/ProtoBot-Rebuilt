@@ -99,14 +99,16 @@ namespace Protobot.UI {
         }
 
         public void DisplayListGroup(string group) {
-            List<PartType> groupList = PartsManager.partTypes.Where(p => p.group.ToString() == group).ToList();
+            // GetPartTypes() lazily loads the part prefabs; reading PartsManager.partTypes directly
+            // returns null when nothing has loaded them yet, which left the "EMPTY SEARCH" placeholder up.
+            List<PartType> groupList = PartsManager.GetPartTypes().Where(p => p.group.ToString() == group).ToList();
             UpdateDisplayedParts(groupList);
         }
 
         public void DisplaySearchResults() {
             searchToggle.isOn = true;
             string search = searchText.text.ToLower();
-            List<PartType> searchList = PartsManager.partTypes.Where(p => 
+            List<PartType> searchList = PartsManager.GetPartTypes().Where(p => 
                 CompareSearch(search, p.name)
                 && p.group != PartType.PartGroup.None).ToList();
                 
