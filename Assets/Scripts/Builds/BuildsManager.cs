@@ -93,14 +93,31 @@ namespace Protobot.Builds {
 
             var sceneBuildData = SceneBuild.ToBuildData();
             
-            BinaryFormatter bf = new BinaryFormatter();
-
-            FileStream file = File.Create(buildPath);
-            bf.Serialize(file, sceneBuildData);
-            file.Close();
+            WriteBuildFile(buildPath, sceneBuildData);
 
             savedBuildData = sceneBuildData;
             OnSaveBuild?.Invoke(sceneBuildData);
+        }
+
+        /// <summary>
+        /// Serializes the build to a temporary file first and only then swaps it into place,
+        /// so a failure part-way through saving can never leave a truncated/empty build file behind.
+        /// </summary>
+        public static void WriteBuildFile(string path, BuildData data) {
+            string tempPath = path + ".tmp";
+
+            BinaryFormatter bf = new BinaryFormatter();
+            using (FileStream file = File.Create(tempPath)) {
+                bf.Serialize(file, data);
+            }
+
+            if (File.Exists(path)) {
+                File.Copy(tempPath, path, true);
+                File.Delete(tempPath);
+            }
+            else {
+                File.Move(tempPath, path);
+            }
         }
 
         public void SaveAs() {
@@ -144,6 +161,8 @@ namespace Protobot.Builds {
             var path = paths[0];
 
             var build = ParsePath(path);
+            if (build == null) return;
+
             AttemptLoad(build, path);
         }
         
@@ -153,13 +172,21 @@ namespace Protobot.Builds {
         public static BuildData ParsePath(string filePath) {
             if (!File.Exists(filePath) || !filePath.Contains(".pbb")) return null;
             
-            BinaryFormatter bf = new BinaryFormatter();
-            FileStream file = File.Open(filePath, FileMode.Open);
+            try {
+                BinaryFormatter bf = new BinaryFormatter();
+                using (FileStream file = File.Open(filePath, FileMode.Open, FileAccess.Read)) {
+                    return (BuildData)bf.Deserialize(file);
+                }
+            }
+            catch (Exception ex) {
+                Debug.LogException(ex);
 
-            BuildData build = (BuildData)bf.Deserialize(file);
-            file.Close();
+                var feedback = FindObjectOfType<FeedbackDisplay>();
+                if (feedback != null)
+                    feedback.ShowAlert("Could not open \"" + Path.GetFileName(filePath) + "\", the file is damaged");
 
-            return build;
+                return null;
+            }
         }
         
         /// <summary>

@@ -54,24 +54,52 @@ namespace Protobot.Builds
                 projectionSwitcher.SwitchToPers(0);
 
             //Parts
+            UnloadedParts.Clear();
+
             if (buildData.parts != null)
             {
                 List<ObjectData> connectingObjects = new();
 
                 foreach (ObjectData part in buildData.parts)
                 {
-                    if (part.partId == "Error") continue; //this is jank but I'm avoiding editing main scene
-                    if (PartsManager.GetPartType(part.partId).connectingPart)
+                    if (part == null || part.partId == "Error") continue; //this is jank but I'm avoiding editing main scene
+
+                    PartType partType = null;
+                    try
                     {
-                        connectingObjects.Add(part);
+                        partType = PartsManager.GetPartType(part.partId);
                     }
+                    catch (Exception ex)
+                    {
+                        Debug.LogException(ex);
+                    }
+
+                    if (partType == null)
+                    {
+                        // Unknown id (e.g. removed or renamed part). Keep it so it is not lost on the next save.
+                        UnloadedParts.Add(part);
+                        Debug.LogWarning("Could not load part with unknown id \"" + part.partId + "\"");
+                        continue;
+                    }
+
+                    if (partType.connectingPart)
+                        connectingObjects.Add(part);
                     else
-                        GenerateObject(part, buildData);
+                        TryGenerateObject(part, buildData);
                 }
 
                 foreach (ObjectData part in connectingObjects)
-                    GenerateObject(part, buildData);
+                    TryGenerateObject(part, buildData);
 
+            }
+
+            if (UnloadedParts.Count > 0)
+            {
+                Debug.LogWarning(UnloadedParts.Count + " part(s) in this build could not be loaded; they will be kept in the file when it is saved.");
+
+                var feedback = UnityEngine.Object.FindObjectOfType<Protobot.UI.FeedbackDisplay>();
+                if (feedback != null)
+                    feedback.ShowAlert(UnloadedParts.Count + " part(s) could not be loaded and will be kept in the file");
             }
 
             OnGenerateBuild?.Invoke(buildData);
@@ -89,9 +117,42 @@ namespace Protobot.Builds
             }
         }
 
+        /// <summary>
+        /// Parts from the last loaded build that could not be generated (unknown ids, invalid parameters, generator errors).
+        /// They are written back by <see cref="ToBuildData"/> so a single bad part can never wipe the rest of a save.
+        /// </summary>
+        public static readonly List<ObjectData> UnloadedParts = new();
+
+        /// <summary>
+        /// Generates one part, isolating failures so that one bad part does not abort loading the whole build
+        /// (previously an exception here stopped the loop and every remaining part silently disappeared).
+        /// </summary>
+        private static void TryGenerateObject(ObjectData objectData, BuildData buildData)
+        {
+            GameObject generatedObject = null;
+
+            try
+            {
+                generatedObject = GenerateObject(objectData, buildData);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex);
+            }
+
+            if (generatedObject == null)
+            {
+                UnloadedParts.Add(objectData);
+                Debug.LogWarning("Could not load part \"" + objectData.partId + "\"");
+            }
+        }
+
         private static GameObject GenerateObject(ObjectData objectData, BuildData buildData)
         {
             GameObject generatedObject = PartsManager.GeneratePart(objectData.partId, objectData.GetPos(), objectData.GetRot());
+            if (generatedObject == null)
+                return null;
+
             //there are only 2 versions of Protobot legacy publicly released that I could find most before Beta 1.3.1 are just guesses
             string[] versionsNoColor = new string[] { "1.0", "1.1", "1.1.1", "Beta 1.2", "Beta 1.3", "Beta 1.3.1", "1.3.2", "1.3.3", "1.3.4" };
             //Debug.Log(buildData.version);    
@@ -178,6 +239,10 @@ namespace Protobot.Builds
                 };
             }
 
+
+            // Parts that failed to load are carried over unchanged so saving never drops them
+            if (UnloadedParts.Count > 0)
+                newParts = newParts.Concat(UnloadedParts).ToArray();
 
             return new BuildData
             {
