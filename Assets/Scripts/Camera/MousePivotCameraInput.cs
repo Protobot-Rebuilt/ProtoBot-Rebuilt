@@ -21,7 +21,11 @@ namespace Protobot {
         bool disableOrbitInput = false;
         bool disablePanInput = false;
 
+        private PivotCamera pivotCamera;
+
         private void Start() {
+            pivotCamera = GetComponent<PivotCamera>();
+
             orbitInput.performed += () => {
                 if (panInput.IsPressed) {
                     disablePanInput = true;
@@ -42,6 +46,7 @@ namespace Protobot {
             orbitInput.canceled += () => {
                 disableOrbitInput = false;
                 disablePanInput = false;
+                pivotCamera.StopOrbit();
             };
         }
 

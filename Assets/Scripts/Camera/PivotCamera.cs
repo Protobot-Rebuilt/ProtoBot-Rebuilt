@@ -7,10 +7,13 @@ namespace Protobot {
         [SerializeField] public new Camera camera;
 
         //Moving values
-        public bool moving => DOTween.IsTweening(transform);
+        public bool moving => DOTween.IsTweening(transform) || orbiting;
 
-        private Tweener orbitTween;
-        public bool orbiting => orbitTween != null ? orbitTween.active : false;
+        // Orbit smoothing is done here instead of with a tween so it can be stopped the moment the mouse is
+        // released; a 0.4s tween towards the accumulated target kept the camera gliding after release (#85)
+        private Vector3 smoothedOrbitRot;
+        public bool orbiting { get; private set; }
+        [SerializeField] private float orbitSmoothSpeed = 20f;
 
         private Tweener zoomTween;
         public bool zooming => zoomTween != null ? zoomTween.active : false;
@@ -32,6 +35,7 @@ namespace Protobot {
 
         void Start() {
             orbitRot = transform.eulerAngles;
+            smoothedOrbitRot = orbitRot;
 
             var mainCams = GameObject.FindGameObjectsWithTag("MainCamera");
 
@@ -50,6 +54,17 @@ namespace Protobot {
         }
 
         void Update() {
+            if (orbiting) {
+                smoothedOrbitRot = Vector3.Lerp(smoothedOrbitRot, orbitRot, 1 - Mathf.Exp(-orbitSmoothSpeed * Time.deltaTime));
+
+                if (Vector3.Distance(smoothedOrbitRot, orbitRot) < 0.01f) {
+                    smoothedOrbitRot = orbitRot;
+                    orbiting = false;
+                }
+
+                transform.rotation = Quaternion.Euler(smoothedOrbitRot);
+            }
+
             if (projectionSwitcher != null && projectionSwitcher.isOrtho) {
                 camera.orthographicSize = -cameraPosition.z / 2;
                 OrbitSnap();
@@ -71,6 +86,8 @@ namespace Protobot {
 
             transform.eulerAngles = newAngle;
             orbitRot = transform.eulerAngles;
+            smoothedOrbitRot = orbitRot;
+            orbiting = false;
 
             Vector3 newCamPos = camera.transform.localPosition;
             newCamPos.z = newDistance;
@@ -109,14 +126,25 @@ namespace Protobot {
         //ORBIT
         public void OrbitControl(Vector2 orbitValue) {
             orbitRot += new Vector3(orbitValue.x, orbitValue.y, 0);
+            orbiting = true;
+        }
 
-            orbitTween = transform.DORotateQuaternion(Quaternion.Euler(orbitRot), 0.4f);
+        /// <summary>
+        /// Stops the camera where it currently is instead of letting it glide to the remaining orbit target
+        /// </summary>
+        public void StopOrbit() {
+            orbitRot = smoothedOrbitRot;
+            orbiting = false;
         }
 
         public void OrbitSnap() {
             Vector3 snapVector = lookAngle.Round(90);
             if (Vector3.Distance(snapVector, lookAngle) < snapSensitivity && !moving)
-                transform.DOLocalRotate(snapVector, 0.25f);
+                transform.DOLocalRotate(snapVector, 0.25f).OnComplete(() => {
+                    // keep the orbit target in sync so the next orbit continues from the snapped angle
+                    orbitRot = transform.eulerAngles;
+                    smoothedOrbitRot = orbitRot;
+                });
         }
 
         //PAN
