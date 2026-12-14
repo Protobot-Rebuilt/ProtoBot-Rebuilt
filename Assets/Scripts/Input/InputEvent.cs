@@ -57,6 +57,11 @@ namespace Protobot.InputEvents {
             
             IsPressed = defaultAction.AllControlsPressed() || rebindAction.action.AllControlsPressed();
 
+            // Keyboard shortcuts must not fire while the user is typing into a text box,
+            // e.g. typing "2" as a shaft length was switching tools (#53). Mouse bindings keep working.
+            if (IsPressed && IsTypingInTextField() && UsesKeyboard())
+                IsPressed = false;
+
             if (IsPressed != prevPressStatus) {
                 if (IsPressed)
                     performed?.Invoke();
@@ -69,6 +74,41 @@ namespace Protobot.InputEvents {
 
         public void OnDisable() {
             defaultAction.Disable();
+        }
+
+        private static int typingCheckFrame = -1;
+        private static bool typingInTextField;
+
+        /// <summary>
+        /// True while a UI text field (legacy or TextMeshPro) has keyboard focus. Cached once per frame.
+        /// </summary>
+        public static bool IsTypingInTextField() {
+            if (typingCheckFrame == Time.frameCount) return typingInTextField;
+            typingCheckFrame = Time.frameCount;
+            typingInTextField = false;
+
+            var selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
+            if (selected == null) return false;
+
+            if (selected.TryGetComponent(out UnityEngine.UI.InputField inputField))
+                typingInTextField = inputField.isFocused;
+            else if (selected.TryGetComponent(out TMPro.TMP_InputField tmpInputField))
+                typingInTextField = tmpInputField.isFocused;
+
+            return typingInTextField;
+        }
+
+        private bool UsesKeyboard() => ActionUsesKeyboard(defaultAction) || ActionUsesKeyboard(rebindAction.action);
+
+        private static bool ActionUsesKeyboard(InputAction action) {
+            if (action == null) return false;
+
+            foreach (var control in action.controls) {
+                if (control.device is Keyboard)
+                    return true;
+            }
+
+            return false;
         }
         
         public string GetCurrentKeybind()
