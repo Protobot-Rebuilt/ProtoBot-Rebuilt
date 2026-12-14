@@ -41,24 +41,43 @@ namespace Protobot {
                     duplicatedOnMove = false;
                 }
             };
+
+            // The copy and the original no longer overlap once the move is done, so connections can form normally again
+            movementManager.OnFinishMoving += ReleaseDuplicates;
+        }
+
+        private void OnDestroy() {
+            ReleaseDuplicates();
         }
 
         private void DuplicateObject() {
             if (movementManager.MovingObj != null) {
                 var movingObjs = movementManager.MovingObj.GetConnectedObjects(true, true);
-
-                prevDuplicatedObjs = new List<GameObject>();
-
-                foreach (GameObject obj in movingObjs) {
-                    GameObject clone = Instantiate(obj, obj.transform.position, obj.transform.rotation);
-                    clone.DisableOutline();
-                    if(clone.name != "MultiPivot(Clone)")
-                    {
-                        clone.GetComponent<Renderer>().material = new Material(obj.GetComponent<Renderer>().material);
-                    }
-                    prevDuplicatedObjs.Add(clone);
-                }
+                prevDuplicatedObjs = DuplicateParts(movingObjs);
             }
         }
+
+        /// <summary>
+        /// Clones the given parts in place. Until <see cref="ReleaseDuplicates"/> is called the clones can only connect
+        /// to each other, so they don't get linked to the originals they are sitting on top of (#103).
+        /// </summary>
+        public static List<GameObject> DuplicateParts(List<GameObject> objs) {
+            var clones = new List<GameObject>();
+
+            foreach (GameObject obj in objs) {
+                GameObject clone = Instantiate(obj, obj.transform.position, obj.transform.rotation);
+                clone.DisableOutline();
+                if(clone.name != "MultiPivot(Clone)")
+                {
+                    clone.GetComponent<Renderer>().material = new Material(obj.GetComponent<Renderer>().material);
+                }
+                clones.Add(clone);
+            }
+
+            HoleDetector.Isolate(clones);
+            return clones;
+        }
+
+        public static void ReleaseDuplicates() => HoleDetector.ClearIsolation();
     }
 }

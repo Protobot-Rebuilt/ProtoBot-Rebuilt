@@ -133,9 +133,31 @@ namespace Protobot {
             return Mathf.Abs(Vector3.Dot(offset, axis)) >= aRadius + bRadius;
         }
 
+        /// <summary>
+        /// Parts that were just duplicated on top of their originals. While this is set, connecting parts only connect
+        /// within their own copy: otherwise a cloned screw/shaft could grab a free hole of the original (or of whatever
+        /// else sits in the same spot) and permanently link the copy to it (#103).
+        /// </summary>
+        private static readonly HashSet<GameObject> isolatedParts = new HashSet<GameObject>();
+
+        public static void Isolate(IEnumerable<GameObject> parts) {
+            isolatedParts.Clear();
+            foreach (var part in parts)
+                if (part != null) isolatedParts.Add(part);
+        }
+
+        public static void ClearIsolation() => isolatedParts.Clear();
+
+        private bool CanConnectTo(HoleCollider hole) {
+            if (isolatedParts.Count == 0) return true;
+
+            GameObject owner = transform.parent != null ? transform.parent.gameObject : null;
+            return isolatedParts.Contains(owner) == isolatedParts.Contains(hole.holeData.part);
+        }
+
         private void OnTriggerStay(Collider other) {
             if (other.TryGetComponent(out HoleCollider hole))
-                if (!hole.IsOccupied && !IsHoleIntersecting(hole))
+                if (!hole.IsOccupied && CanConnectTo(hole) && !IsHoleIntersecting(hole))
                     AddHole(hole);
         }
 
