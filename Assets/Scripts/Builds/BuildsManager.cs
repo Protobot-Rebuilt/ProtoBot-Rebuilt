@@ -93,12 +93,99 @@ namespace Protobot.Builds {
             }
 
             var sceneBuildData = SceneBuild.ToBuildData();
+
+            // Keep the previous version as a backup before it gets overwritten (#82)
+            BackupExistingFile(buildPath);
             
             WriteBuildFile(buildPath, sceneBuildData);
 
             savedBuildData = sceneBuildData;
             OnSaveBuild?.Invoke(sceneBuildData);
+            autoBackupTimer = 0;
         }
+
+        #region Backups
+        public const int MaxBackupsPerBuild = 20;
+        public const float AutoBackupIntervalSeconds = 300f;
+        public const string BackupFolderName = "Protobot Backups";
+        private float autoBackupTimer;
+
+        private void Update() {
+            autoBackupTimer += Time.unscaledDeltaTime;
+            if (autoBackupTimer < AutoBackupIntervalSeconds) return;
+
+            autoBackupTimer = 0;
+            AutoBackup();
+        }
+
+        /// <summary>
+        /// Writes the current scene to the backup folder if it has unsaved changes. Never touches the build file itself.
+        /// </summary>
+        private void AutoBackup() {
+            try {
+                if (!HasUnsavedChanges()) return;
+
+                var data = SceneBuild.ToBuildData();
+                if (data.parts == null || data.parts.Length == 0) return;
+
+                string dir = GetBackupDirectory(buildPath);
+                Directory.CreateDirectory(dir);
+                WriteBuildFile(Path.Combine(dir, BackupFileName(buildPath, "autosave")), data);
+                PruneBackups(dir);
+            }
+            catch (Exception ex) {
+                Debug.LogException(ex);
+            }
+        }
+
+        /// <summary>
+        /// Folder that holds the backups of a build: "Protobot Backups/[build name]" next to the build file,
+        /// or the app data folder for builds that were never saved.
+        /// </summary>
+        public static string GetBackupDirectory(string path) {
+            if (string.IsNullOrEmpty(path))
+                return Path.Combine(Application.persistentDataPath, BackupFolderName, "Untitled");
+
+            string folder = Path.GetDirectoryName(path);
+            if (string.IsNullOrEmpty(folder)) folder = ".";
+
+            return Path.Combine(folder, BackupFolderName, Path.GetFileNameWithoutExtension(path));
+        }
+
+        private static string BackupFileName(string path, string kind) {
+            string name = string.IsNullOrEmpty(path) ? "Untitled" : Path.GetFileNameWithoutExtension(path);
+            return $"{name} {DateTime.Now:yyyy-MM-dd HH-mm-ss-fff} {kind}.pbb";
+        }
+
+        /// <summary>
+        /// Copies the build file that is about to be overwritten into its backup folder. Failing to back up never blocks saving.
+        /// </summary>
+        public static void BackupExistingFile(string path) {
+            try {
+                if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+
+                string dir = GetBackupDirectory(path);
+                Directory.CreateDirectory(dir);
+                File.Copy(path, Path.Combine(dir, BackupFileName(path, "save")), true);
+                PruneBackups(dir);
+            }
+            catch (Exception ex) {
+                Debug.LogException(ex);
+            }
+        }
+
+        /// <summary>
+        /// Deletes the oldest backups so at most <see cref="MaxBackupsPerBuild"/> are kept per build
+        /// </summary>
+        private static void PruneBackups(string dir) {
+            var backups = new DirectoryInfo(dir).GetFiles("*.pbb");
+            if (backups.Length <= MaxBackupsPerBuild) return;
+
+            Array.Sort(backups, (a, b) => b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc));
+            for (int i = MaxBackupsPerBuild; i < backups.Length; i++)
+                backups[i].Delete();
+        }
+        #endregion
 
         /// <summary>
         /// Serializes the build to a temporary file first and only then swaps it into place,
