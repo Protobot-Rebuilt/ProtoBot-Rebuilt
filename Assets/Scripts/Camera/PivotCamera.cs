@@ -54,6 +54,10 @@ namespace Protobot {
         }
 
         void Update() {
+            var keyboard = UnityEngine.InputSystem.Keyboard.current;
+            if (keyboard != null && keyboard.homeKey.wasPressedThisFrame && !InputEvents.InputEvent.IsTypingInTextField())
+                GoHome();
+
             if (orbiting) {
                 smoothedOrbitRot = Vector3.Lerp(smoothedOrbitRot, orbitRot, 1 - Mathf.Exp(-orbitSmoothSpeed * Time.deltaTime));
 
@@ -96,6 +100,32 @@ namespace Protobot {
             camera.transform.localPosition = newCamPos;
 
             panPos = transform.position;
+        }
+
+        //HOME
+        public static readonly Vector3 HomePosition = Vector3.zero;
+        public static readonly Vector3 HomeAngle = new Vector3(30, 45, 0);
+        public const float HomeDistance = 15;
+
+        /// <summary>
+        /// Smoothly brings the camera back to the origin with the default view angle and zoom (#93)
+        /// </summary>
+        public void GoHome() {
+            MoveFocusPosition(HomePosition);
+
+            // pick the equivalent of the home angle closest to the current one so the camera doesn't spin around
+            Vector3 current = orbiting ? smoothedOrbitRot : orbitRot;
+            orbitRot = new Vector3(
+                HomeAngle.x + 360 * Mathf.Round((current.x - HomeAngle.x) / 360),
+                HomeAngle.y + 360 * Mathf.Round((current.y - HomeAngle.y) / 360),
+                HomeAngle.z);
+            smoothedOrbitRot = current;
+            orbiting = true;
+
+            zoomDistance = HomeDistance;
+            Vector3 newPos = cameraPosition;
+            newPos.z = -zoomDistance;
+            zoomTween = camera.transform.DOLocalMove(newPos, 0.4f);
         }
 
         public void MoveFocusPosition(Vector3 newFocusPos) {
