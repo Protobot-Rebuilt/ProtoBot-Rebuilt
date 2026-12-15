@@ -56,12 +56,16 @@ namespace Protobot.Builds
             //Parts
             UnloadedParts.Clear();
 
+            // generated part for each entry of buildData.parts (null if it couldn't be generated), used to restore groups
+            var generatedParts = new GameObject[buildData.parts?.Length ?? 0];
+
             if (buildData.parts != null)
             {
-                List<ObjectData> connectingObjects = new();
+                List<int> connectingObjects = new();
 
-                foreach (ObjectData part in buildData.parts)
+                for (int index = 0; index < buildData.parts.Length; index++)
                 {
+                    ObjectData part = buildData.parts[index];
                     if (part == null || part.partId == "Error") continue; //this is jank but I'm avoiding editing main scene
 
                     PartType partType = null;
@@ -83,14 +87,15 @@ namespace Protobot.Builds
                     }
 
                     if (partType.connectingPart)
-                        connectingObjects.Add(part);
+                        connectingObjects.Add(index);
                     else
-                        TryGenerateObject(part, buildData);
+                        generatedParts[index] = TryGenerateObject(part, buildData);
                 }
 
-                foreach (ObjectData part in connectingObjects)
-                    TryGenerateObject(part, buildData);
+                foreach (int index in connectingObjects)
+                    generatedParts[index] = TryGenerateObject(buildData.parts[index], buildData);
 
+                RestoreManualGroups(buildData, generatedParts);
             }
 
             if (UnloadedParts.Count > 0)
@@ -124,10 +129,30 @@ namespace Protobot.Builds
         public static readonly List<ObjectData> UnloadedParts = new();
 
         /// <summary>
+        /// Re-creates the groups made with Edit > Group Selection (#74)
+        /// </summary>
+        private static void RestoreManualGroups(BuildData buildData, GameObject[] generatedParts)
+        {
+            if (buildData.groups == null) return;
+
+            foreach (int[] group in buildData.groups)
+            {
+                if (group == null) continue;
+
+                var parts = group.Where(i => i >= 0 && i < generatedParts.Length && generatedParts[i] != null)
+                                 .Select(i => generatedParts[i])
+                                 .ToList();
+
+                if (parts.Count > 1)
+                    GroupManager.GroupManually(parts);
+            }
+        }
+
+        /// <summary>
         /// Generates one part, isolating failures so that one bad part does not abort loading the whole build
         /// (previously an exception here stopped the loop and every remaining part silently disappeared).
         /// </summary>
-        private static void TryGenerateObject(ObjectData objectData, BuildData buildData)
+        private static GameObject TryGenerateObject(ObjectData objectData, BuildData buildData)
         {
             GameObject generatedObject = null;
 
@@ -145,6 +170,8 @@ namespace Protobot.Builds
                 UnloadedParts.Add(objectData);
                 Debug.LogWarning("Could not load part \"" + objectData.partId + "\"");
             }
+
+            return generatedObject;
         }
 
         private static GameObject GenerateObject(ObjectData objectData, BuildData buildData)
@@ -244,10 +271,21 @@ namespace Protobot.Builds
             if (UnloadedParts.Count > 0)
                 newParts = newParts.Concat(UnloadedParts).ToArray();
 
+            // Groups made with Edit > Group Selection, as indexes into the saved parts (#74)
+            var partIndexes = new Dictionary<GameObject, int>();
+            for (int i = 0; i < sceneObjs.Count; i++)
+                partIndexes[sceneObjs[i]] = i;
+
+            int[][] groups = GroupManager.GetManualGroups()
+                .Select(group => group.Where(partIndexes.ContainsKey).Select(o => partIndexes[o]).ToArray())
+                .Where(group => group.Length > 1)
+                .ToArray();
+
             return new BuildData
             {
                 camera = newCameraData,
                 parts = newParts,
+                groups = groups,
             };
         }
     }

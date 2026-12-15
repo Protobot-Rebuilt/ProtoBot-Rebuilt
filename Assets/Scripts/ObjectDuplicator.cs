@@ -75,6 +75,7 @@ namespace Protobot {
             }
 
             HoleDetector.Isolate(clones);
+            GroupManager.CopyManualGroups(objs, clones); // the copy keeps the groups made with Group Selection (#74)
             return clones;
         }
 

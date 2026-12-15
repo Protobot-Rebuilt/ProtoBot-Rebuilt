@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System;
 using System.Linq;
+using System.Runtime.Serialization;
 
 namespace Protobot.Builds {
     [Serializable]
@@ -17,6 +18,12 @@ namespace Protobot.Builds {
 
         public string version = AppData.Version;
 
+        /// <summary>
+        /// Groups made with Edit > Group Selection (#74), as indexes into <see cref="parts"/>.
+        /// Optional so builds saved before groups existed still open.
+        /// </summary>
+        [OptionalField] public int[][] groups;
+
         public bool CompareData(BuildData data) {
             if (data.parts.Length != parts.Length) {
                 return false;
@@ -27,7 +34,12 @@ namespace Protobot.Builds {
                     return false;
             }
 
-            return true;
+            return GroupsKey(groups) == GroupsKey(data.groups);
+        }
+
+        private static string GroupsKey(int[][] groups) {
+            if (groups == null) return "";
+            return string.Join("|", groups.Select(g => string.Join(",", g.OrderBy(i => i))).OrderBy(s => s));
         }
     }
 }
