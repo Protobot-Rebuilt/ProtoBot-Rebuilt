@@ -243,7 +243,7 @@ namespace Protobot.Builds
                 Transform tForm = sceneObjs[i].transform;
                 SavedObject savedData = tForm.GetComponent<SavedObject>();
                 Renderer savedColor = tForm.GetComponent<Renderer>();
-                Color tintColor = RendererColorUtility.GetTintColor(savedColor);
+                Color tintColor = ScrewColorCoding.GetColorToSave(savedColor);
 
                 var position = tForm.position;
                 var eulerAngles = tForm.eulerAngles;
