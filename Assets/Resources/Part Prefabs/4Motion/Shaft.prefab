@@ -486,6 +486,6 @@ MonoBehaviour:
     custom: 1
     customUnit: in
     customDefault: 6
-    customLimits: {x: 1, y: 12}
+    customLimits: {x: 1, y: 24}
   normalShaftInch: {fileID: 7716088485723223049}
   hsShaftInch: {fileID: 3424368844093597671}

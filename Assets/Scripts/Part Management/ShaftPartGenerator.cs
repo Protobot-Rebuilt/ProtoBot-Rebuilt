@@ -18,14 +18,15 @@ public class ShaftPartGenerator : PartGenerator {
     public override Mesh GetMesh() {
         Mesh refMesh;
 
-        if (param1.value == "Normal") {
+        // Both shaft types can be up to 24" long (#81). VEX only sells regular shafts up to 12", so longer
+        // regular shafts show a warning when placed instead of being silently capped (the cap could be bypassed
+        // anyway by typing the length while High Strength was selected).
+        param2.customLimits.y = MaxLength;
+
+        if (param1.value == "Normal")
             refMesh = normalShaftInch.GetComponent<MeshFilter>().sharedMesh;
-            param2.customLimits.y = 12;
-        }
-        else {
+        else
             refMesh = hsShaftInch.GetComponent<MeshFilter>().sharedMesh;
-            param2.customLimits.y = 24;
-        }
 
         Mesh mesh = new Mesh() {
             vertices = refMesh.vertices,
@@ -53,6 +54,10 @@ public class ShaftPartGenerator : PartGenerator {
         return mesh;
     }
 
+    public const float MaxLength = 24;
+    public const float MaxLegalNormalLength = 12;
+    private static float lastWarningTime = -10;
+
     public override GameObject Generate(Vector3 position, Quaternion rotation) {
         GameObject temp = normalShaftInch;
         if (param1.value == "High Strength") 
@@ -60,11 +65,14 @@ public class ShaftPartGenerator : PartGenerator {
             temp = hsShaftInch;
         }
 
+        // scale the new shaft, not the template (scaling the template changed the prefab asset in the editor)
+        GameObject newObj = Instantiate(temp, position, rotation);
         Vector3 scale = temp.transform.localScale;
         scale.z = float.Parse(param2.value);
-        temp.transform.localScale = scale;
+        newObj.transform.localScale = scale;
 
-        GameObject newObj = Instantiate(temp, position, rotation);
+        if (param1.value == "Normal" && scale.z > MaxLegalNormalLength)
+            WarnLongNormalShaft();
         string shaftType;
         var partList = newObj.AddComponent<PartName>();
 
@@ -84,5 +92,18 @@ public class ShaftPartGenerator : PartGenerator {
         RemoveDataScripts(newObj);
 
         return newObj;
+    }
+
+    /// <summary>
+    /// Regular VEX shafts are only sold up to 12" (#81). Warn instead of blocking so longer shafts can still be modeled.
+    /// Throttled so opening a build with several long shafts only shows the message once.
+    /// </summary>
+    private static void WarnLongNormalShaft() {
+        if (Time.unscaledTime - lastWarningTime < 3) return;
+        lastWarningTime = Time.unscaledTime;
+
+        var feedback = FindObjectOfType<Protobot.UI.FeedbackDisplay>();
+        if (feedback != null)
+            feedback.ShowAlert("Regular shafts only come up to 12\" long, use a High Strength shaft for longer lengths");
     }
 }
