@@ -115,3 +115,43 @@ jobs:
         with:
           name: ProtoBotRebuilt-macOS-DMG
           path: ProtoBotRebuilt.dmg
+
+  build-linux:
+    name: ProtoBot Linux
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+        with:
+          lfs: true
+
+      - name: Cache Library
+        uses: actions/cache@v6
+        with:
+          path: Library
+          key: Library-Linux-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-Linux-
+
+      - name: Build Unity Project
+        uses: game-ci/unity-builder@v5.0.0
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: StandaloneLinux64
+          unityVersion: 2021.3.45f2
+          buildName: "ProtoBot Rebuilt"
+
+      # tar keeps the executable bit, which a zip artifact would lose
+      - name: Package Linux Build
+        run: |
+          sudo chmod +x "build/StandaloneLinux64/ProtoBot Rebuilt"
+          tar -czf ProtoBotRebuilt-Linux.tar.gz -C build StandaloneLinux64
+
+      - name: Upload Linux Build
+        uses: actions/upload-artifact@v7
+        with:
+          name: ProtoBotRebuilt-Linux
+          path: ProtoBotRebuilt-Linux.tar.gz

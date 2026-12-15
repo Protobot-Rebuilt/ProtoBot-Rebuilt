@@ -56,6 +56,7 @@ namespace Protobot
             }
             else if (AppPlatform.OnLinux)
             {
+                Application.targetFrameRate = 60;
                 OnLinuxStart?.Invoke();
             }
         }
