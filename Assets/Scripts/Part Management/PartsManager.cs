@@ -137,8 +137,21 @@ namespace Protobot
         /// <Summary> Destroys all loaded parts in the current scene </Summary>
         public static void DestroyLoadedObjects()
         {
-            foreach (var obj in FindLoadedObjects())
+            int deletedLayer = LayerMask.NameToLayer("Deleted");
+
+            // include deleted (inactive) parts so they don't leak into the next build
+            foreach (var savedObject in GameObject.FindObjectsOfType<SavedObject>(true))
+            {
+                var obj = savedObject.gameObject;
+
+                // Destroy only happens at the end of the frame: hide the part right away so code that runs
+                // after loading (parts list, weight, selection) doesn't still find the old build's parts (#20)
+                obj.layer = deletedLayer;
+                obj.SetActive(false);
                 GameObject.Destroy(obj);
+            }
+
+            GroupManager.Clear();
         }
     }
 }

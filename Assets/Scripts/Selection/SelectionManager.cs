@@ -109,6 +109,13 @@ namespace Protobot.SelectionSystem {
         }
 
         public void ClearCurrent(bool setting = false, bool noSelector = false) {
+            // The selected object was destroyed (e.g. a different build was opened): drop the stale selection
+            // instead of keeping it forever, which made every later selection fail after the first one (#20)
+            if (current != null && current.gameObject == null) {
+                current = null;
+                return;
+            }
+
             if (current?.gameObject != null) {
                 if (!PassedAllConditions(current, true)) {
                     return;

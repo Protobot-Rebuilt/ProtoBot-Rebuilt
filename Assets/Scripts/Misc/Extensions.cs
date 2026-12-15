@@ -99,6 +99,8 @@ namespace Protobot {
         }
 
         public static bool IsDeleted(this GameObject obj) {
+            if (obj == null) return true; // destroyed objects count as deleted
+
             int deletedLayer = LayerMask.NameToLayer("Deleted");
 
             if (obj.layer == deletedLayer) return true;

@@ -52,6 +52,13 @@ namespace Protobot {
             }
         }
 
+        /// <summary>
+        /// Forgets every connection. Used when a whole build is unloaded so destroyed parts don't stay in the graph (#20)
+        /// </summary>
+        public static void Clear() {
+            Graph.Clear();
+        }
+
         private static HashSet<GameObject> visited = new();
         
         /// <summary>
@@ -62,8 +69,10 @@ namespace Protobot {
         private static void GetGroup(GameObject obj) {
             visited.Add(obj);
 
-            foreach (GameObject c in Graph[obj]) {
-                if (!c.IsDeleted() && !visited.Contains(c)) {
+            if (!Graph.TryGetValue(obj, out var connections)) return;
+
+            foreach (GameObject c in connections) {
+                if (c != null && !c.IsDeleted() && !visited.Contains(c)) {
                     GetGroup(c);
                 }
             }

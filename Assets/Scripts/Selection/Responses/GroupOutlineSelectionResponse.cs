@@ -31,7 +31,9 @@ namespace Protobot.SelectionSystem {
 
         public void ClearDisplay() {
             for (int i = 0; i < outlinedObjs.Count; i++) {
-                outlinedObjs[i].DisableOutline();
+                // parts from a previously opened build may already be destroyed (#20)
+                if (outlinedObjs[i] != null)
+                    outlinedObjs[i].DisableOutline();
             }
             outlinedObjs.Clear();
         }

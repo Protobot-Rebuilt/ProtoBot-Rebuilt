@@ -77,7 +77,8 @@ namespace Protobot {
 
         private void OnDisable() {
             if (!IsEmpty && gameObject.IsDeleted()) {
-                foreach (var detector in detectors)
+                // RemoveHole removes the detector from this list, so loop over a copy
+                foreach (var detector in detectors.ToList())
                     detector.RemoveHole(this);
             }
         }
